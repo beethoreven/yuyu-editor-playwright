@@ -1,0 +1,110 @@
+{
+  "format": "yuyu-editor",
+  "version": 2,
+  "id": "be0853c9-63d3-426c-b0e1-7641f2817ea5",
+  "name": "1.0.0 存的專案",
+  "createdAt": "2026-12-26T14:58:57.253Z",
+  "modifiedAt": "2026-12-26T14:59:06.908Z",
+  "canvas": {
+    "ratio": "original",
+    "background": {
+      "type": "color",
+      "color": "#000000"
+    }
+  },
+  "originalSound": true,
+  "media": {
+    "2e5f0618-b69d-44e8-9a5e-d2312254d9fa": {
+      "id": "2e5f0618-b69d-44e8-9a5e-d2312254d9fa",
+      "name": "海邊.mp4",
+      "location": "海邊.mp4",
+      "size": 584090,
+      "kind": "video",
+      "duration": 9000000,
+      "width": 1080,
+      "height": 1920,
+      "hasAudio": true
+    }
+  },
+  "clips": [
+    {
+      "id": "c6065ea6-898b-49b5-87e0-943a5079a59b",
+      "mediaId": "2e5f0618-b69d-44e8-9a5e-d2312254d9fa",
+      "in": 0,
+      "out": 9000000,
+      "speed": 1,
+      "keepPitch": true,
+      "reverse": false,
+      "volume": 1,
+      "muted": false,
+      "fadeIn": 0,
+      "fadeOut": 0,
+      "transform": {
+        "x": 0.5,
+        "y": 0.5,
+        "scale": 1,
+        "rotation": 0,
+        "opacity": 1,
+        "flip": false
+      },
+      "keyframes": [],
+      "adjust": {}
+    }
+  ],
+  "items": [
+    {
+      "id": "f0564d50-8309-4c7b-8c91-f6b0d312a431",
+      "type": "caption",
+      "text": "今天我們去海邊玩",
+      "start": 500000,
+      "duration": 1900000,
+      "track": "a17a7d98-e58f-4bc6-914f-8d39c9e212c0"
+    },
+    {
+      "id": "d18fe100-5ab5-4f0c-bb6d-bc7c29b09d83",
+      "type": "caption",
+      "text": "風好大，浪也好大",
+      "start": 2600000,
+      "duration": 2200000,
+      "track": "a17a7d98-e58f-4bc6-914f-8d39c9e212c0"
+    },
+    {
+      "id": "113a84ff-29a4-42ef-be3a-a253085138b4",
+      "type": "caption",
+      "text": "你看那邊有一隻小狗！",
+      "start": 5200000,
+      "duration": 2300000,
+      "track": "a17a7d98-e58f-4bc6-914f-8d39c9e212c0"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "a17a7d98-e58f-4bc6-914f-8d39c9e212c0",
+      "kind": "caption",
+      "name": "字幕",
+      "style": {
+        "font": "jf-openhuninn",
+        "size": 0.13,
+        "color": "#ffffff",
+        "stroke": {
+          "color": "#2f6fb0",
+          "width": 0.1
+        },
+        "align": "center",
+        "letterSpacing": 0,
+        "lineHeight": 1.3,
+        "shadow": {
+          "color": "rgba(20,50,90,.5)",
+          "blur": 0,
+          "x": 0.05,
+          "y": 0.05
+        }
+      },
+      "position": {
+        "x": 0.5,
+        "y": 0.9166666666666666
+      },
+      "anchor": "bottom"
+    }
+  ]
+}

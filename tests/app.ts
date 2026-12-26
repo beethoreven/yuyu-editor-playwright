@@ -1,0 +1,238 @@
+import { type ElectronApplication, type Locator, type Page, type TestInfo, _electron, test as base, expect } from '@playwright/test';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const HERE = join(import.meta.dirname, '..');
+export const APP_DIR = resolve(HERE, process.env.APP_DIR ?? '../yuyu-editor-app');
+const ELECTRON = createRequire(join(APP_DIR, 'package.json'))('electron') as string;
+export const MEDIA = join(HERE, 'media');
+const absolute = (file: string) => resolve(MEDIA, file);
+
+declare global { var control: { picks: string[]; outside: string[] } }
+
+/** 開著的羽瑜影音。方法都是使用者做得到的動作，或看得到的東西。 */
+export class Yuyu {
+  private constructor(readonly app: ElectronApplication, readonly page: Page, readonly dir: string) {}
+
+  static async launch(dir: string): Promise<Yuyu> {
+    mkdirSync(join(dir, 'exports'), { recursive: true });
+    const app = await _electron.launch({ executablePath: ELECTRON, args: [join(HERE, 'app/main.mjs')], env: { ...process.env as Record<string, string>, APP_DIR, TEST_DIR: dir, YUYU_EDITOR_TEST: '1' } });
+    const page = await app.firstWindow();
+    // 同時開好幾個視窗時，每一個都當成使用中的視窗。
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await page.getByRole('button', { name: '新影片' }).waitFor();
+    return new Yuyu(app, page, dir);
+  }
+
+  button(name: string): Locator { return this.page.getByRole('button', { name, exact: true }); }
+  /** 下一次跳出選檔案的視窗時，選這些檔案。 */
+  async willPick(...files: string[]): Promise<void> { await this.app.evaluate((_, list) => { globalThis.control.picks = list; }, files.map(absolute)); }
+
+  /** 開一個全新的專案，放進這些影片。 */
+  async create(...files: string[]): Promise<void> {
+    await this.home();
+    await this.button('新影片').click();
+    await this.willPick(...files);
+    await this.page.getByRole('button', { name: '加入影片或照片' }).first().click();
+    await expect(this.clips).toHaveCount(files.length);
+  }
+  async home(): Promise<void> {
+    const back = this.button('回到我的影片');
+    if (await back.isVisible()) await back.click();
+    await this.button('新影片').waitFor();
+    // 清單還在讀的時候，按「新影片」不會有反應。
+    await this.page.locator('.card, .hint').first().waitFor();
+  }
+
+  get clips(): Locator { return this.page.locator('.clip'); }
+  /** 選取框，也就是選到的東西在預覽上的範圍。 */
+  get box(): Locator { return this.page.locator('.box'); }
+  get message(): Locator { return this.page.locator('.toast'); }
+  get captionLanes(): Locator { return this.page.locator('.lane.caption'); }
+  get groups(): Locator { return this.page.locator('.group-tab'); }
+
+  async time(): Promise<number> { return seconds(await this.page.locator('.time b').innerText()); }
+  /** 時間軸的長度，由畫面上的片段算出來。 */
+  async length(): Promise<number> { return this.page.evaluate(() => Math.max(...[...document.querySelectorAll('.clip')].map((c) => (c as HTMLElement).offsetLeft + (c as HTMLElement).offsetWidth)) / 60); }
+  /** 拖時間軸到這一秒。 */
+  async seek(to: number): Promise<void> {
+    await this.page.locator('.scroll').evaluate((el, s) => { el.scrollLeft = s * 60; }, to);
+    await expect.poll(async () => Math.abs((await this.time()) - to)).toBeLessThan(0.11);
+  }
+  /** 點時間軸的空白處，取消選取。 */
+  async deselect(): Promise<void> { await this.page.locator('.content').dispatchEvent('click'); await expect(this.box).toBeHidden(); }
+  async closePanel(): Promise<void> { const done = this.button('完成'); if (await done.isVisible()) await done.click(); }
+  async selectClip(index: number): Promise<void> { await this.closePanel(); await this.clips.nth(index).click({ position: { x: 30, y: 25 } }); await expect(this.clips.nth(index)).toHaveClass(/\bon\b/); }
+
+  async drag(from: Locator, dx: number, dy: number): Promise<void> {
+    const r = (await from.boundingBox())!;
+    const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+    await this.page.mouse.move(x, y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(x + dx, y + dy, { steps: 10 });
+    await this.page.mouse.up();
+  }
+  /** 在滑桿的某個位置按下去，0 是最左邊，1 是最右邊。 */
+  async slide(label: string, at: number): Promise<void> {
+    const slider = this.page.getByRole('slider', { name: label, exact: true });
+    await slider.scrollIntoViewIfNeeded();
+    const r = (await slider.boundingBox())!;
+    await slider.click({ position: { x: Math.min(r.width - 1, Math.max(1, r.width * at)), y: r.height / 2 } });
+  }
+  async color(label: string, name: string): Promise<void> { await this.page.getByRole('group', { name: label, exact: true }).getByRole('button', { name, exact: true }).click(); }
+  /** 樣式面板上每一項現在的值：滑桿看數字，顏色看選了哪一個。 */
+  async controls(): Promise<Record<string, string>> {
+    return this.page.locator('.panel').evaluate((panel) => ({
+      ...Object.fromEntries([...panel.querySelectorAll('.slider')].map((s) => [s.querySelector('.slider-label')!.textContent!, s.querySelector('output')!.textContent!])),
+      ...Object.fromEntries([...panel.querySelectorAll('.colors')].map((c) => [c.getAttribute('aria-label')!, c.querySelector('.on')?.getAttribute('aria-label') ?? '其他'])),
+    }));
+  }
+
+  async addText(text: string): Promise<void> {
+    await this.deselect();
+    await this.button('文字').click();
+    await this.page.getByRole('textbox', { name: '文字內容' }).fill(text);
+  }
+  /** 從字幕面板匯入。已經有字幕時會跳出詢問，由呼叫的人回答。 */
+  async importCaptions(...files: string[]): Promise<void> {
+    await this.closePanel();
+    await this.deselect();
+    await this.button('字幕').click();
+    const listen = this.button('聽寫').or(this.page.locator('.steps button').first()).first();
+    await listen.click();
+    await this.willPick(...files);
+    await this.button('匯入 SRT').click();
+  }
+  /** 字幕清單上看得到的時間和文字。 */
+  async captionList(): Promise<string[]> {
+    return this.page.locator('.caption-list li').evaluateAll((rows) => rows.map((r) => `${r.querySelector('.caption-time')!.textContent} ${(r.querySelector('textarea') as HTMLTextAreaElement).value}`));
+  }
+
+  /** 預覽畫面，不含選取框和坐標。 */
+  async picture(): Promise<Buffer> {
+    await this.page.mouse.move(2, 2);
+    const style = '.box, .coords, .toast { visibility: hidden !important; } .screen canvas { border-radius: 0 !important; }';
+    let last = await this.page.locator('.screen canvas').screenshot({ style });
+    // 畫面是非同步畫的，連續兩張相同才算畫好。
+    for (let i = 0; i < 20; i++) {
+      await this.page.waitForTimeout(80);
+      const next = await this.page.locator('.screen canvas').screenshot({ style });
+      if (next.equals(last)) return next;
+      last = next;
+    }
+    throw new Error('預覽畫面一直在變');
+  }
+  /** 預覽上某個顏色佔的範圍，單位是畫面上的像素。 */
+  async areaOf(r: number, g: number, b: number, tolerance = 40): Promise<{ left: number; top: number; right: number; bottom: number }> {
+    return this.page.evaluate(async ([data, r, g, b, tolerance]) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data as string), (c) => c.charCodeAt(0))]));
+      const pen = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      pen.drawImage(image, 0, 0);
+      const { data: p, width } = pen.getImageData(0, 0, image.width, image.height);
+      const out = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+      for (let i = 0; i < p.length; i += 4) {
+        if (Math.max(Math.abs(p[i] - (r as number)), Math.abs(p[i + 1] - (g as number)), Math.abs(p[i + 2] - (b as number))) > (tolerance as number)) continue;
+        const [x, y] = [(i / 4) % width, Math.floor(i / 4 / width)];
+        out.left = Math.min(out.left, x); out.right = Math.max(out.right, x); out.top = Math.min(out.top, y); out.bottom = Math.max(out.bottom, y);
+      }
+      return out;
+    }, [(await this.picture()).toString('base64'), r, g, b, tolerance] as const);
+  }
+  /** 專案檔的內容。專案檔是公開的格式，裡面寫的就是使用者的成果。 */
+  async project(): Promise<Project> {
+    await this.page.evaluate(() => (window as unknown as { yuyuEditorFlush(): Promise<unknown> }).yuyuEditorFlush());
+    const root = join(this.dir, 'projects');
+    const all = readdirSync(root).map((id) => JSON.parse(readFileSync(join(root, id, 'project.json'), 'utf8')) as Project);
+    return all.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt))[0];
+  }
+  /** 播放鍵旁邊的復原，按一次。 */
+  async undo(): Promise<void> { await this.page.locator('.transport').getByRole('button', { name: '復原', exact: true }).click(); }
+  /** 選取框的中心在預覽上的位置。 */
+  async center(): Promise<{ x: number; y: number }> {
+    const [box, screen] = [(await this.box.boundingBox())!, (await this.page.locator('.screen').boundingBox())!];
+    return { x: box.x + box.width / 2 - screen.x, y: box.y + box.height / 2 - screen.y };
+  }
+  exported(ending: string): string[] { return readdirSync(join(this.dir, 'exports')).filter((f) => f.endsWith(ending)).map((f) => join(this.dir, 'exports', f)); }
+  /** 每個新專案的預設檔名都一樣，先清掉前一個案例輸出的，才不會互相蓋掉。 */
+  clearExports(): void { for (const f of this.exported('')) rmSync(f); }
+  /** 直接砍掉程式，像當機或斷電，不給它存檔的機會。 */
+  async kill(): Promise<void> { const gone = this.app.waitForEvent('close'); this.app.process().kill('SIGKILL'); await gone; }
+  outside(): Promise<string[]> { return this.app.evaluate(() => globalThis.control.outside); }
+  async close(): Promise<void> { await this.app.close(); }
+}
+
+interface Transform { x: number; y: number; scale: number; rotation: number; opacity: number; flip: boolean }
+export interface Project {
+  id: string; name: string; modifiedAt: string;
+  media: Record<string, { name: string; location: string }>;
+  clips: { id: string; transform: Transform; keyframes: unknown[]; in: number; out: number }[];
+  items: { id: string; type: string; text?: string }[];
+  tracks: unknown[];
+}
+export const seconds = (clock: string): number => clock.trim().split(':').map(Number).reduce((a, b) => a * 60 + b, 0);
+
+/** 錄下操作過程，結束時連同最後的畫面附在報告裡。 */
+async function record(yuyu: Yuyu, info: TestInfo, run: () => Promise<void>): Promise<void> {
+  const { tracing } = yuyu.page.context();
+  await tracing.start({ screenshots: true, snapshots: true, sources: true });
+  try { await run(); } finally {
+    const trace = info.outputPath('trace.zip');
+    try {
+      await info.attach('最後的畫面', { body: await yuyu.page.screenshot(), contentType: 'image/png' });
+      await tracing.stop({ path: trace });
+      await info.attach('trace', { path: trace, contentType: 'application/zip' });
+    } catch (e) { if (info.status === info.expectedStatus) throw e; }
+  }
+}
+const temporary = () => mkdtempSync(join(tmpdir(), 'yuyu-editor-playwright-'));
+
+interface Fixtures {
+  /** 一個開好的 App，和其他案例共用；每個案例自己開新專案。 */
+  yuyu: Yuyu;
+  /** 這個案例專用的資料夾，要自己開關 App 的案例用。 */
+  folder: string;
+  /** 用專用的資料夾開 App，可以重複開。 */
+  open: () => Promise<Yuyu>;
+}
+export const test = base.extend<Fixtures, { shared: Yuyu }>({
+  shared: [async ({}, use) => {
+    const dir = temporary();
+    const yuyu = await Yuyu.launch(dir);
+    await use(yuyu);
+    await yuyu.close();
+    rmSync(dir, { recursive: true, force: true });
+  }, { scope: 'worker' }],
+  yuyu: async ({ shared }, use, info) => { await record(shared, info, () => use(shared)); },
+  folder: async ({}, use) => { const dir = temporary(); await use(dir); rmSync(dir, { recursive: true, force: true }); },
+  open: async ({ folder }, use, info) => {
+    const opened: Yuyu[] = [];
+    await use(async () => {
+      const yuyu = await Yuyu.launch(folder);
+      opened.push(yuyu);
+      await yuyu.page.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
+      const close = yuyu.close.bind(yuyu);
+      let done = false;
+      const kill = yuyu.kill.bind(yuyu);
+      yuyu.kill = async () => { done = true; await kill(); };
+      yuyu.close = async () => {
+        if (done) return;
+        done = true;
+        const n = opened.indexOf(yuyu) + 1;
+        await info.attach(`第 ${n} 次開啟的最後畫面`, { body: await yuyu.page.screenshot(), contentType: 'image/png' });
+        const path = info.outputPath(`trace-${n}.zip`);
+        await yuyu.page.context().tracing.stop({ path });
+        await info.attach('trace', { path, contentType: 'application/zip' });
+        await close();
+      };
+      return yuyu;
+    });
+    for (const y of opened) await y.close().catch(() => {});
+  },
+});
+export { expect };
+
+/** 案例的標題和編號。編號對應測試計畫。 */
+export const rule = (id: string) => ({ tag: `@${id}` });
