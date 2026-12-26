@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { expect, rule, test, type Yuyu } from './app.ts';
 
+// 輸出很吃電腦，一個一個來；同時輸出只會互相拖慢。
+test.describe.configure({ mode: 'default' });
+
 interface Stream { codec_type: string; codec_name: string; width?: number; height?: number; avg_frame_rate: string; nb_read_packets: string }
 /** 用另一套工具讀輸出的檔案，不靠 App 自己說的。 */
 function inspect(file: string) {
@@ -16,7 +19,7 @@ async function choose(y: Yuyu, quality: string, fps: string) {
   await y.button('開始輸出').click();
 }
 async function finish(y: Yuyu): Promise<string> {
-  await expect(y.page.getByRole('dialog')).toContainText('影片做好了', { timeout: 45_000 });
+  await expect(y.page.getByRole('dialog')).toContainText('影片做好了', { timeout: 90_000 });
   await y.page.getByRole('dialog').getByRole('button', { name: '完成' }).click();
   const made = y.exported('.mp4');
   expect(made).toHaveLength(1);

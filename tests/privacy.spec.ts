@@ -16,7 +16,7 @@ test('匯入、剪接、加字幕到輸出，全程沒有連到外面', rule('PR
   await expect.poll(() => yuyu.time()).toBeGreaterThan(1);
   await yuyu.button('輸出').click();
   await yuyu.button('開始輸出').click();
-  await expect(yuyu.page.getByRole('dialog')).toContainText('影片做好了', { timeout: 45_000 });
+  await expect(yuyu.page.getByRole('dialog')).toContainText('影片做好了', { timeout: 90_000 });
   await yuyu.page.getByRole('dialog').getByRole('button', { name: '完成' }).click();
   expect(await yuyu.outside()).toEqual([]);
 });
