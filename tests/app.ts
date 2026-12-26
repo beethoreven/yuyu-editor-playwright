@@ -24,6 +24,10 @@ export class Yuyu {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await page.getByRole('button', { name: '新影片' }).waitFor();
+    // 先開始錄再重新載入，樣式和字型才會一起錄進去，回放時看起來和 App 一樣。
+    await page.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
+    await page.reload();
+    await page.getByRole('button', { name: '新影片' }).waitFor();
     return new Yuyu(app, page, dir);
   }
 
@@ -177,12 +181,12 @@ export const seconds = (clock: string): number => clock.trim().split(':').map(Nu
 /** 錄下操作過程，結束時連同最後的畫面附在報告裡。 */
 async function record(yuyu: Yuyu, info: TestInfo, run: () => Promise<void>): Promise<void> {
   const { tracing } = yuyu.page.context();
-  await tracing.start({ screenshots: true, snapshots: true, sources: true });
+  await tracing.startChunk();
   try { await run(); } finally {
     const trace = info.outputPath('trace.zip');
     try {
       await info.attach('最後的畫面', { body: await yuyu.page.screenshot(), contentType: 'image/png' });
-      await tracing.stop({ path: trace });
+      await tracing.stopChunk({ path: trace });
       await info.attach('trace', { path: trace, contentType: 'application/zip' });
     } catch (e) { if (info.status === info.expectedStatus) throw e; }
   }
@@ -212,7 +216,6 @@ export const test = base.extend<Fixtures, { shared: Yuyu }>({
     await use(async () => {
       const yuyu = await Yuyu.launch(folder);
       opened.push(yuyu);
-      await yuyu.page.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
       const close = yuyu.close.bind(yuyu);
       let done = false;
       const kill = yuyu.kill.bind(yuyu);
