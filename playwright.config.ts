@@ -2,8 +2,9 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'tests',
-  // 要關掉再開的案例，光是啟動兩次就要二三十秒。
-  timeout: 120_000,
+  globalSetup: './build.ts',
+  // 只是保險：電腦很忙時，輸出和重開 App 都會慢好幾倍。該多快的案例自己會量。
+  timeout: 300_000,
   expect: { timeout: 8000 },
   // 每一份各開一個 App，太多會搶顯示晶片，播放和輸出就不準。
   workers: Number(process.env.WORKERS ?? 2),

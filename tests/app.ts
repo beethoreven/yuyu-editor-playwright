@@ -10,7 +10,7 @@ const ELECTRON = createRequire(join(APP_DIR, 'package.json'))('electron') as str
 export const MEDIA = join(HERE, 'media');
 const absolute = (file: string) => resolve(MEDIA, file);
 
-declare global { var control: { picks: string[]; outside: string[] } }
+declare global { var control: { picks: string[]; slow: Record<string, number>; asked: number; outside: string[]; opened: string[] } }
 
 /** 開著的羽瑜影音。方法都是使用者做得到的動作，或看得到的東西。 */
 export class Yuyu {
@@ -47,8 +47,6 @@ export class Yuyu {
     const back = this.button('回到我的影片');
     if (await back.isVisible()) await back.click();
     await this.button('新影片').waitFor();
-    // 清單還在讀的時候，按「新影片」不會有反應。
-    await this.page.locator('.card, .hint').first().waitFor();
   }
 
   get clips(): Locator { return this.page.locator('.clip'); }
@@ -69,7 +67,7 @@ export class Yuyu {
   /** 點時間軸的空白處，取消選取。 */
   async deselect(): Promise<void> { await this.page.locator('.content').dispatchEvent('click'); await expect(this.box).toBeHidden(); }
   async closePanel(): Promise<void> { const done = this.button('完成'); if (await done.isVisible()) await done.click(); }
-  async selectClip(index: number): Promise<void> { await this.closePanel(); await this.clips.nth(index).click({ position: { x: 30, y: 25 } }); await expect(this.clips.nth(index)).toHaveClass(/\bon\b/); }
+  async selectClip(index: number): Promise<void> { await this.closePanel(); const clip = this.clips.nth(index); if (!/\bon\b/.test((await clip.getAttribute('class'))!)) await clip.click({ position: { x: Math.min(30, (await clip.boundingBox())!.width / 2), y: 25 } }); await expect(this.clips.nth(index)).toHaveClass(/\bon\b/); }
 
   async drag(from: Locator, dx: number, dy: number): Promise<void> {
     const r = (await from.boundingBox())!;
@@ -109,6 +107,8 @@ export class Yuyu {
     await listen.click();
     await this.willPick(...files);
     await this.button('匯入 SRT').click();
+    // 讀檔要一點時間。等清單或詢問出現，下一步才不會按到還沒更新的畫面。
+    await this.page.locator('.caption-list li, dialog[open]').first().waitFor();
   }
   /** 字幕清單上看得到的時間和文字。 */
   async captionList(): Promise<string[]> {
@@ -164,7 +164,13 @@ export class Yuyu {
   clearExports(): void { for (const f of this.exported('')) rmSync(f); }
   /** 直接砍掉程式，像當機或斷電，不給它存檔的機會。 */
   async kill(): Promise<void> { const gone = this.app.waitForEvent('close'); this.app.process().kill('SIGKILL'); await gone; }
+  /** 讓 App 的某個動作變慢，模擬很慢的磁碟或手機。0 是恢復正常。 */
+  async slowDown(action: string, ms: number): Promise<void> { await this.app.evaluate((_, [a, t]) => { globalThis.control.slow[a] = t; }, [action, ms] as const); }
+  /** 跳出過幾次選檔案的視窗。 */
+  asked(): Promise<number> { return this.app.evaluate(() => globalThis.control.asked); }
   outside(): Promise<string[]> { return this.app.evaluate(() => globalThis.control.outside); }
+  /** 要用瀏覽器打開的網址。 */
+  opened(): Promise<string[]> { return this.app.evaluate(() => globalThis.control.opened); }
   async close(): Promise<void> { await this.app.close(); }
 }
 

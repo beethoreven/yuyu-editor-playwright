@@ -17,9 +17,10 @@
 |---|---|
 | `app/main.mjs` | 用測試的資料夾和對話框啟動 App，記下所有連到外面的嘗試 |
 | `tests/app.ts` | 使用者做得到的動作，以及開關 App、錄操作紀錄 |
-| `tests/*.spec.ts` | 案例：播放、全部這樣擺、文字、字幕、專案檔、輸出、復原、隱私 |
+| `tests/*.spec.ts` | 案例：專案列表、播放、全部這樣擺、文字、字幕、專案檔、輸出、復原、隱私 |
 | `media/` | 程式產生的影片、字幕檔，和 1.0.0 存的專案 |
 | `baselines/` | 用 1.0.0 畫出來的基準圖 |
+| `build.ts` | 測試前建置 App，並把測的是哪一版記在 `tested.json` |
 
 同一個 App 會連續跑好幾個案例，每個案例都開一個全新的專案；要測「關掉再開」的案例才自己重新啟動。
 
@@ -30,7 +31,7 @@
 |---|---|
 | Node.js | 見 `.nvmrc` |
 | FFmpeg（用到其中的 `ffprobe`） | 任何近期版本 |
-| `yuyu-editor-app` | 放在隔壁的資料夾，已經 `npm install`，而且跑過 `npx vite build` |
+| `yuyu-editor-app` | 放在隔壁的資料夾，已經 `npm install`。每次測試前會自動重新建置介面 |
 
 ### 執行
 ```bash
@@ -52,6 +53,7 @@ npm run report
 |---|---|
 | `APP_DIR` | 要測的 App 在哪裡，預設 `../yuyu-editor-app` |
 | `WORKERS` | 同時開幾個 App，預設 2 |
+| `BUILT` | 設成 1 就不重新建置，直接測 `APP_DIR` 現有的 |
 
 測試時會跳出 App 視窗，不用去動它。
 
@@ -67,7 +69,7 @@ Each accepted requirement has an id such as `PLAY-02`, attached to its test as a
 `app/main.mjs` starts the app with a test folder and fake dialogs and records every outgoing connection; `tests/app.ts` holds the user actions; `media/` has generated clips, captions and a project saved by 1.0.0.
 
 ### Setup Guide
-Requires the Node.js version in `.nvmrc`, FFmpeg, and `yuyu-editor-app` in the neighbouring folder, installed and built with `npx vite build`.
+Requires the Node.js version in `.nvmrc`, FFmpeg, and `yuyu-editor-app` in the neighbouring folder, with its dependencies installed (its interface is rebuilt before every run).
 
 ```bash
 npm install

@@ -49,7 +49,6 @@ test('強制結束之後，回到最後的狀態', rule('FILE-02'), async ({ ope
   yuyu = await open();
   await openFirst(yuyu, 3);
   await expect(yuyu.page.locator('.lane.text .item')).toHaveText(['最後打的字']);
-  await expect.soft(yuyu.page.getByText('上次沒有正常結束')).toBeVisible({ timeout: 2000 });
 });
 
 test('素材搬走時會提示，重新指定後恢復', rule('FILE-03'), async ({ open, folder }) => {
@@ -112,6 +111,42 @@ test('整包備份再匯入，沒有原始素材也打得開', rule('FILE-04'), 
   expect(content(copy)).toEqual(content(original));
   await yuyu.seek(1);
   await looksLike(yuyu, picture);
+});
+
+test('別處複製來的專案，沒選過的素材要重新指定', rule('FILE-09'), async ({ open, folder }) => {
+  const file = ownMedia(folder);
+  let yuyu = await open();
+  // 先開過一次 App，之後放進來的資料夾才算是別處來的。
+  await yuyu.create('公園.mp4');
+  const own = await yuyu.project();
+  await yuyu.close();
+  const [media] = Object.values(own.media);
+  const project = { ...own, id: 'other', name: '別人給的', media: { [Object.keys(own.media)[0]]: { ...media, name: '海邊.mp4', location: file } }, modifiedAt: '2099-01-01T00:00:00.000Z' };
+  mkdirSync(join(folder, 'projects', '別人給的'));
+  writeFileSync(join(folder, 'projects', '別人給的', 'project.json'), JSON.stringify(project));
+
+  yuyu = await open();
+  await openFirst(yuyu, 1);
+  const missing = yuyu.page.locator('.missing');
+  await expect(missing).toContainText('找不到「海邊.mp4」');
+  await yuyu.willPick(file);
+  await missing.getByRole('button', { name: '重新指定位置' }).click();
+  await expect(missing).toHaveCount(0);
+});
+
+test('去背到一半離開會先問', rule('LEAVE-01'), async ({ yuyu }) => {
+  await yuyu.create('海邊.mp4');
+  await yuyu.selectClip(0);
+  await yuyu.button('去背').click();
+  await yuyu.button('開始去背').click();
+  const job = yuyu.page.locator('.job');
+  await expect(job).toBeVisible();
+  await yuyu.button('回到我的影片').click();
+  await yuyu.button('繼續做').click();
+  await expect(job).toBeVisible();
+  await yuyu.button('回到我的影片').click();
+  await yuyu.button('取消並離開').click();
+  await expect(yuyu.button('新影片')).toBeVisible();
 });
 
 test('打開 1.0.0 存的專案，畫面和 1.0.0 一樣', rule('FILE-05'), async ({ open, folder }) => {

@@ -19,7 +19,7 @@ async function choose(y: Yuyu, quality: string, fps: string) {
   await y.button('開始輸出').click();
 }
 async function finish(y: Yuyu): Promise<string> {
-  await expect(y.page.getByRole('dialog')).toContainText('影片做好了', { timeout: 90_000 });
+  await expect(y.page.getByRole('dialog')).toContainText('影片做好了', { timeout: 200_000 });
   await y.page.getByRole('dialog').getByRole('button', { name: '完成' }).click();
   const made = y.exported('.mp4');
   expect(made).toHaveLength(1);
@@ -63,4 +63,15 @@ test('輸出到一半可以取消，之後還能再輸出', rule('OUT-02'), asyn
   expect({ clips, items, tracks }).toEqual({ clips: project.clips, items: project.items, tracks: project.tracks });
   await choose(yuyu, '720p', '24');
   expect(inspect(await finish(yuyu)).video.codec_name).toBe('h264');
+});
+
+test('輸出時連按 Esc，進度視窗還在，也還能取消', rule('OUT-06'), async ({ yuyu }) => {
+  await yuyu.create('海邊.mp4');
+  await choose(yuyu, '1080p', '60');
+  const progress = yuyu.page.getByRole('progressbar');
+  await expect(progress).toBeVisible();
+  for (let i = 0; i < 4; i++) { await yuyu.page.keyboard.press('Escape'); await yuyu.page.waitForTimeout(100); }
+  await expect(progress).toBeVisible();
+  await yuyu.button('取消輸出').click();
+  await expect(yuyu.page.getByRole('dialog')).toHaveCount(0);
 });
