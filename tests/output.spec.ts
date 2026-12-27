@@ -55,7 +55,8 @@ test('輸出到一半可以取消，之後還能再輸出', rule('OUT-02'), asyn
   const project = await yuyu.project();
   yuyu.clearExports();
   await choose(yuyu, '1080p', '60');
-  await expect.poll(async () => Number(await yuyu.page.getByRole('progressbar').getAttribute('aria-valuenow'))).toBeGreaterThan(2);
+  // 只是等它真的開始輸出。電腦很忙時要十幾秒，這裡不檢查速度。
+  await expect.poll(async () => Number(await yuyu.page.getByRole('progressbar').getAttribute('aria-valuenow')), { timeout: 60_000 }).toBeGreaterThan(2);
   await yuyu.button('取消輸出').click();
   await expect(yuyu.page.getByRole('dialog')).toHaveCount(0);
   await expect(yuyu.clips).toHaveCount(1);
