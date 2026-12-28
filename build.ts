@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 /** 這份程式現在的樣子：提交編號，加上還沒提交的修改的指紋。 */
 export function versionOf(dir: string): { commit: string; changes: string } {
@@ -18,5 +18,6 @@ export default function build(): void {
   const app = resolve(import.meta.dirname, process.env.APP_DIR ?? '../yuyu-editor-app');
   const before = versionOf(app);
   execFileSync('npx', ['vite', 'build', '--logLevel', 'error'], { cwd: app, stdio: 'inherit', shell: process.platform === 'win32' });
-  writeFileSync(join(import.meta.dirname, 'tested.json'), JSON.stringify({ app: before, tests: versionOf(import.meta.dirname) }, null, 2) + '\n');
+  const here = import.meta.dirname;
+  writeFileSync(join(here, 'tested.json'), JSON.stringify({ [basename(app)]: before, [basename(here)]: versionOf(here) }, null, 2) + '\n');
 }

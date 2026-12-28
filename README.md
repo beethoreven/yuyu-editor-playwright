@@ -21,6 +21,8 @@
 | `media/` | 程式產生的影片、字幕檔，和 1.0.0 存的專案 |
 | `baselines/` | 用 1.0.0 畫出來的基準圖 |
 | `build.ts` | 測試前建置 App，並把測的是哪一版記在 `tested.json` |
+| [`test_plan.md`](test_plan.md) | 測試計畫：每一條規格用什麼確認，以及每個案例的步驟和預期結果 |
+| `tools/` | 做規格對照表、確認測試真的抓得到錯 |
 
 同一個 App 會連續跑好幾個案例，每個案例都開一個全新的專案；要測「關掉再開」的案例才自己重新啟動。
 
@@ -48,6 +50,14 @@ npx playwright test -g @PLAY-02
 ```bash
 npm run report
 ```
+跑完之後產生規格對照表 `test_report.md`（不進版控）：
+```bash
+node tools/test_report.mjs
+```
+確認測試真的抓得到錯：複製一份 App，一次改壞一個地方，看對應的案例會不會失敗。
+```bash
+node tools/break_check.mjs
+```
 
 | 環境變數 | 用途 |
 |---|---|
@@ -66,7 +76,7 @@ End-to-end tests that drive the real yuyu-editor app (Electron) with Playwright,
 ### Project Report
 Each accepted requirement has an id such as `PLAY-02`, attached to its test as a tag. Expected results come from the requirements, not from current behaviour, so baselines are never updated automatically and failures are not retried. Every test keeps a trace and a final screenshot. Exported videos are inspected with `ffprobe`.
 
-`app/main.mjs` starts the app with a test folder and fake dialogs and records every outgoing connection; `tests/app.ts` holds the user actions; `media/` has generated clips, captions and a project saved by 1.0.0.
+`app/main.mjs` starts the app with a test folder and fake dialogs and records every outgoing connection; `tests/app.ts` holds the user actions; `media/` has generated clips, captions and a project saved by 1.0.0; `test_plan.md` lists how every requirement is checked.
 
 ### Setup Guide
 Requires the Node.js version in `.nvmrc`, FFmpeg, and `yuyu-editor-app` in the neighbouring folder, with its dependencies installed (its interface is rebuilt before every run).
@@ -80,4 +90,6 @@ npm test
 ```bash
 npm run report
 ```
+After a run, `node tools/test_report.mjs` maps every requirement to its result, and `node tools/break_check.mjs` breaks a copy of the app on purpose to confirm the tests notice.
+
 Set `APP_DIR` to test another copy of the app and `WORKERS` to change how many run at once (default 2).

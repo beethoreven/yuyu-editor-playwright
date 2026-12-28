@@ -3,4 +3,5 @@ test-results/
 playwright-report/
 results.json
 tested.json
+test_report.md
 .DS_Store
