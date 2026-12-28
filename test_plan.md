@@ -1,4 +1,4 @@
-# 羽瑜影音測試計畫（1.0.3）
+# 羽瑜影音測試計畫（2.0.0）
 
 從 [`SPEC.md`](https://github.com/beethoreven/yuyu-editor/blob/main/spec/SPEC.md) 逐條寫出來的。**預期結果只看規格**，不看程式現在怎麼做；不然程式做錯，測試也會跟著錯。規格有改，先改規格，再改這份，最後才改測試。
 
