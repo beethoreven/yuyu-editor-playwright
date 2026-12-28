@@ -19,6 +19,7 @@ const BREAKS = [
   { what: '啟動時多連一次外面的網站', file: 'electron/main.mjs', from: '  await session.defaultSession.setProxy(NOWHERE);\n', to: "  await session.defaultSession.setProxy(NOWHERE);\n  net.fetch('https://example.invalid/').catch(() => {});\n", cases: ['PRIV-01'], why: /toEqual/ },
   { what: '讀清單時擋住其他按鈕', file: 'src/ui/Home.tsx', from: 'onError(undefined); void refresh(); return', to: 'onError(undefined); void run(refresh); return', cases: ['PROJ-03'], why: /toBe\(expected\)/ },
   { what: '拿掉視訊通話連線的限制', file: 'electron/main.mjs', from: "  webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');\n", to: '', cases: ['PRIV-02'], why: /toEqual/ },
+  { what: '視窗一被蓋住就當成縮到最小', file: 'electron/main.mjs', from: "send('yuyu-editor:hidden', win.isMinimized())", to: "send('yuyu-editor:hidden', event === 'hide' || win.isMinimized())", cases: ['PLAY-06'], why: /5 秒的畫面|影片的畫面出來了/ },
 ];
 
 const wanted = process.argv.slice(2).map(Number);

@@ -44,3 +44,13 @@ test('全螢幕預覽也能跳到開頭和結尾', rule('PLAY-04'), async ({ yuy
   await expect(clock(yuyu)).toHaveText('0:00.0');
   await yuyu.button('離開全螢幕').click();
 });
+test('視窗被蓋住再露出來，預覽照樣跟著播放線', rule('PLAY-06'), async ({ yuyu }) => {
+  await yuyu.create('海邊.mp4');
+  await yuyu.seek(5);
+  const five = await yuyu.picture();
+  await yuyu.seek(1);
+  await expect.poll(async () => (await yuyu.picture()).equals(five), { message: '移到 1 秒，預覽不再是 5 秒的畫面' }).toBe(false);
+  await yuyu.coverAndReveal();
+  await yuyu.seek(5);
+  await expect.poll(async () => (await yuyu.picture()).equals(five), { message: '預覽是 5 秒的畫面' }).toBe(true);
+});

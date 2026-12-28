@@ -42,6 +42,8 @@ export class Yuyu {
     await this.willPick(...files);
     await this.page.getByRole('button', { name: '加入影片或照片' }).first().click();
     await expect(this.clips).toHaveCount(files.length);
+    // 影片還在讀的時候預覽是全黑的，先等畫面出來，後面記下的畫面才是對的。
+    await expect.poll(() => this.black(), { message: '影片的畫面出來了' }).toBe(false);
   }
   async home(): Promise<void> {
     const back = this.button('回到我的影片');
@@ -129,6 +131,15 @@ export class Yuyu {
     }
     throw new Error('預覽畫面一直在變');
   }
+  /** 預覽是不是全黑。最外圈會混到背景的顏色，不看。 */
+  async black(): Promise<boolean> {
+    return this.page.evaluate(async (data) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
+      const pen = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      pen.drawImage(image, 0, 0);
+      return pen.getImageData(4, 4, image.width - 8, image.height - 8).data.every((v, i) => i % 4 === 3 || v === 0);
+    }, (await this.picture()).toString('base64'));
+  }
   /** 預覽上某個顏色佔的範圍，單位是畫面上的像素。 */
   async areaOf(r: number, g: number, b: number, tolerance = 40): Promise<{ left: number; top: number; right: number; bottom: number }> {
     return this.page.evaluate(async ([data, r, g, b, tolerance]) => {
@@ -166,6 +177,11 @@ export class Yuyu {
   async kill(): Promise<void> { const gone = this.app.waitForEvent('close'); this.app.process().kill('SIGKILL'); await gone; }
   /** 讓 App 的某個動作變慢，模擬很慢的磁碟或手機。0 是恢復正常。 */
   async slowDown(action: string, ms: number): Promise<void> { await this.app.evaluate((_, [a, t]) => { globalThis.control.slow[a] = t; }, [action, ms] as const); }
+  /**
+   * 視窗被別的視窗蓋住又露出來時，Mac 會通知「隱藏」，卻不一定會再通知「顯示」。
+   * 真的拿視窗來蓋，有時有、有時沒有，所以直接重演只有「隱藏」的那一種。
+   */
+  async coverAndReveal(): Promise<void> { await this.app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].emit('hide'); }); }
   /** 跳出過幾次選檔案的視窗。 */
   asked(): Promise<number> { return this.app.evaluate(() => globalThis.control.asked); }
   outside(): Promise<string[]> { return this.app.evaluate(() => globalThis.control.outside); }
