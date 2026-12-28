@@ -19,7 +19,7 @@
 | `tests/app.ts` | 使用者做得到的動作，以及開關 App、錄操作紀錄 |
 | `tests/*.spec.ts` | 案例：專案列表、播放、全部這樣擺、文字、字幕、專案檔、輸出、復原、隱私 |
 | `media/` | 程式產生的影片、字幕檔，和 1.0.0 存的專案 |
-| `baselines/` | 用 1.0.0 畫出來的基準圖 |
+| `baselines/` | 用 1.0.0 畫出來的基準圖。檔名有 `-windows` 的是 Windows 用的，1.0.0 沒有 Windows 版，所以用 2.0.0 截 |
 | `build.ts` | 測試前建置 App，並把測的是哪一版記在 `tested.json` |
 | [`test_plan.md`](test_plan.md) | 測試計畫：每一條規格用什麼確認，以及每個案例的步驟和預期結果 |
 | `tools/` | 做規格對照表、確認測試真的抓得到錯 |
@@ -74,7 +74,7 @@ node tools/break_check.mjs
 End-to-end tests that drive the real yuyu-editor app (Electron) with Playwright, the way a user would, and check what is visible and the files it exports.
 
 ### Project Report
-Each accepted requirement has an id such as `PLAY-02`, attached to its test as a tag. Expected results come from the requirements, not from current behaviour, so baselines are never updated automatically and failures are not retried. Every test keeps a trace and a final screenshot. Exported videos are inspected with `ffprobe`.
+Each accepted requirement has an id such as `PLAY-02`, attached to its test as a tag. Expected results come from the requirements, not from current behaviour, so baselines are never updated automatically (Windows has its own, taken with 2.0.0, because 1.0.0 had no Windows build) and failures are not retried. Every test keeps a trace and a final screenshot. Exported videos are inspected with `ffprobe`.
 
 `app/main.mjs` starts the app with a test folder and fake dialogs and records every outgoing connection; `tests/app.ts` holds the user actions; `media/` has generated clips, captions and a project saved by 1.0.0; `test_plan.md` lists how every requirement is checked.
 

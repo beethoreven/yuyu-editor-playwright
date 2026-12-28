@@ -24,7 +24,7 @@ test('關掉 App 再打開，內容完全相同', rule('FILE-01'), async ({ open
   await yuyu.importCaptions('字幕.srt');
   await yuyu.closePanel();
   await yuyu.deselect();
-  await yuyu.seek(1);
+  await yuyu.seekAndDraw(1);
   const [before, picture] = [content(await yuyu.project()), await yuyu.picture()];
   await yuyu.close();
 
@@ -57,7 +57,7 @@ test('素材搬走時會提示，重新指定後恢復', rule('FILE-03'), async 
   await yuyu.create(file);
   await yuyu.addText('小魚的週末');
   await yuyu.closePanel();
-  await yuyu.seek(5);
+  await yuyu.seekAndDraw(5);
   await yuyu.deselect();
   const picture = await yuyu.picture();
   await yuyu.close();
@@ -88,7 +88,7 @@ test('整包備份再匯入，沒有原始素材也打得開', rule('FILE-04'), 
   await yuyu.addText('小魚的週末');
   await yuyu.closePanel();
   await yuyu.deselect();
-  await yuyu.seek(1);
+  await yuyu.seekAndDraw(1);
   const [original, picture] = [await yuyu.project(), await yuyu.picture()];
   await yuyu.home();
   await yuyu.button('更多').click();
@@ -156,8 +156,16 @@ test('打開 1.0.0 存的專案，畫面和 1.0.0 一樣', rule('FILE-05'), asyn
   writeFileSync(join(folder, 'projects', project.id, 'project.json'), JSON.stringify(project));
   const yuyu = await open();
   await openFirst(yuyu, 1);
-  await yuyu.seek(1);
+  // Windows 沒有 1.0.0，不會自動相信舊專案裡的位置，要使用者重新指定。
+  if (process.platform === 'win32') {
+    await yuyu.willPick('海邊.mp4');
+    await yuyu.button('重新指定位置').click();
+    await expect(yuyu.page.locator('.missing')).toBeHidden();
+  }
+  await yuyu.seekAndDraw(1);
   // 字幕是白字，出現了才代表影片和字幕都畫好了。
   await expect.poll(async () => (await yuyu.areaOf(255, 255, 255, 5)).right).toBeGreaterThan(0);
-  expect(await yuyu.picture()).toMatchSnapshot('1-0-0-字幕有陰影.png', { threshold: 0.1, maxDiffPixelRatio: 0.001 });
+  // 1.0.0 沒有 Windows 版，兩個系統畫字的粗細又不同，所以 Windows 用自己的基準圖：2.0.0 截的，和 Mac 的圖核對過，只有字的邊緣不同。
+  const baseline = process.platform === 'win32' ? '1-0-0-字幕有陰影-windows.png' : '1-0-0-字幕有陰影.png';
+  expect(await yuyu.picture()).toMatchSnapshot(baseline, { threshold: 0.1, maxDiffPixelRatio: 0.001 });
 });

@@ -1,4 +1,5 @@
 import { type ElectronApplication, type Locator, type Page, type TestInfo, _electron, test as base, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -7,10 +8,21 @@ import { join, resolve } from 'node:path';
 const HERE = join(import.meta.dirname, '..');
 export const APP_DIR = resolve(HERE, process.env.APP_DIR ?? '../yuyu-editor-app');
 const ELECTRON = createRequire(join(APP_DIR, 'package.json'))('electron') as string;
+const WINDOWS = process.platform === 'win32';
 export const MEDIA = join(HERE, 'media');
 const absolute = (file: string) => resolve(MEDIA, file);
 
-declare global { var control: { picks: string[]; slow: Record<string, number>; asked: number; outside: string[]; opened: string[] } }
+declare global { var previewFrame: number | undefined; var control: { picks: string[]; slow: Record<string, number>; asked: number; outside: string[]; opened: string[] } }
+
+/** 記下預覽最後畫的是影片的第幾秒。只在旁邊看，不改變 App 做的事。 */
+function watchPreview(): void {
+  const draw = WebGL2RenderingContext.prototype.texImage2D as (...a: unknown[]) => void;
+  WebGL2RenderingContext.prototype.texImage2D = function (this: WebGL2RenderingContext, ...args: unknown[]) {
+    const image = args.at(-1);
+    if (image instanceof VideoFrame && (this.canvas as HTMLCanvasElement).closest?.('.screen')) globalThis.previewFrame = image.timestamp / 1e6;
+    draw.apply(this, args);
+  };
+}
 
 /** 開著的羽瑜影音。方法都是使用者做得到的動作，或看得到的東西。 */
 export class Yuyu {
@@ -24,6 +36,7 @@ export class Yuyu {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await page.getByRole('button', { name: '新影片' }).waitFor();
+    await page.addInitScript(watchPreview);
     // 先開始錄再重新載入，樣式和字型才會一起錄進去，回放時看起來和 App 一樣。
     await page.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
     await page.reload();
@@ -65,6 +78,14 @@ export class Yuyu {
   async seek(to: number): Promise<void> {
     await this.page.locator('.scroll').evaluate((el, s) => { el.scrollLeft = s * 60; }, to);
     await expect.poll(async () => Math.abs((await this.time()) - to)).toBeLessThan(0.11);
+  }
+  /**
+   * 拖時間軸到這一秒，等預覽真的畫出影片的這一格。要記下畫面時用這個：影片要解碼，電腦慢的時候，剛移過去看到的還是原來那一格，
+   * 而且連續幾張都相同。只能用在影片從頭放、沒有變速的地方，時間軸的時間才等於影片裡的時間。
+   */
+  async seekAndDraw(to: number): Promise<void> {
+    await this.seek(to);
+    await expect.poll(async () => Math.abs((await this.page.evaluate(() => globalThis.previewFrame) ?? Infinity) - to), { message: `預覽畫出影片的第 ${to} 秒` }).toBeLessThan(0.11);
   }
   /** 點時間軸的空白處，取消選取。 */
   async deselect(): Promise<void> { await this.page.locator('.content').dispatchEvent('click'); await expect(this.box).toBeHidden(); }
@@ -174,7 +195,13 @@ export class Yuyu {
   /** 每個新專案的預設檔名都一樣，先清掉前一個案例輸出的，才不會互相蓋掉。 */
   clearExports(): void { for (const f of this.exported('')) rmSync(f); }
   /** 直接砍掉程式，像當機或斷電，不給它存檔的機會。 */
-  async kill(): Promise<void> { const gone = this.app.waitForEvent('close'); this.app.process().kill('SIGKILL'); await gone; }
+  async kill(): Promise<void> {
+    const gone = this.app.waitForEvent('close');
+    const main = this.app.process();
+    // Windows 上這個程序只是外層，App 在它底下，要連底下的一起強制結束，不然 App 會繼續開著。
+    if (WINDOWS) execFileSync('taskkill', ['/PID', String(main.pid), '/T', '/F'], { stdio: 'ignore' }); else main.kill('SIGKILL');
+    await gone;
+  }
   /** 讓 App 的某個動作變慢，模擬很慢的磁碟或手機。0 是恢復正常。 */
   async slowDown(action: string, ms: number): Promise<void> { await this.app.evaluate((_, [a, t]) => { globalThis.control.slow[a] = t; }, [action, ms] as const); }
   /**

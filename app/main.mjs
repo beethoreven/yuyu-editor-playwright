@@ -9,6 +9,8 @@ const { APP_DIR, TEST_DIR } = process.env;
 app.setPath('userData', join(TEST_DIR, 'profile'));
 // 固定成一倍，截圖在每台電腦上才一樣大。
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
+// Windows 的基準圖用標準色域，不跟著每台螢幕的色彩設定走。Mac 的基準圖是照螢幕的色域截的，不能改。
+if (process.platform === 'win32') app.commandLine.appendSwitch('force-color-profile', 'srgb');
 
 /** 測試從外面改這裡：picks 是下一次選檔案時要選的，slow 讓某個動作慢幾毫秒，asked 是跳出過幾次選檔案的視窗，opened 是要用瀏覽器打開的網址。 */
 const control = (globalThis.control = { picks: [], slow: {}, asked: 0, outside: [], opened: [] });
